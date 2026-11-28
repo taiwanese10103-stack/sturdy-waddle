@@ -23,9 +23,9 @@ jobs:
 
           echo "$RESPONSE" | jq .
 
-          CHAT_ID=$(echo "$RESPONSE" | jq -r '
-            .result[]
-            | select(.message.chat.type == "private")
+         CHAT_ID=$(echo "$RESPONSE" | jq -r '
+          .result[]
+          | select(.message.chat.type == "private")
             | .message.chat.id
           ' | tail -n 1)
 
