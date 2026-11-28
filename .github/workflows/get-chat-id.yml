@@ -8,11 +8,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-         - name: Get Chat ID from Telegram
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-        run: |
-          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+        - name: Get Chat ID from Telegram
+          env:
+            TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          run: |
+      if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
             echo "錯誤：找不到 TELEGRAM_BOT_TOKEN"
             exit 1
           fi
