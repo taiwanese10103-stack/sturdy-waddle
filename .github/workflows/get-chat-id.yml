@@ -1,4 +1,3 @@
-
 name: Get Telegram Chat ID
 
 on:
@@ -18,7 +17,11 @@ jobs:
             exit 1
           fi
 
+          echo "正在向 Telegram 查詢訊息..."
+
           RESPONSE=$(curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")
+
+          echo "$RESPONSE" | jq .
 
           CHAT_ID=$(echo "$RESPONSE" | jq -r '
             .result[]
@@ -27,7 +30,8 @@ jobs:
           ' | tail -n 1)
 
           if [ -z "$CHAT_ID" ] || [ "$CHAT_ID" = "null" ]; then
-            echo "尚未找到私人 Chat ID。請先在 Telegram 機器人聊天室傳送訊息。"
+            echo "尚未找到私人 Chat ID"
+            echo "請先在 Telegram 傳送一則訊息給你的機器人，再重新執行。"
             exit 1
           fi
 
