@@ -19,9 +19,8 @@ jobs:
 
           echo "正在向 Telegram 查詢訊息..."
 
-          RESPONSE=$(curl -sS \
-            --get \
-            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")
+RESPONSE=$(curl -sS --get \
+  --url "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")
 
           CURL_STATUS=$?
 
