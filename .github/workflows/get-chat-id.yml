@@ -17,21 +17,22 @@ jobs:
             exit 1
           fi
 
-          echo "正在向 Telegram 查詢訊息..."
+          echo "正在查詢 Telegram 訊息..."
 
           RESPONSE=$(curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")
 
           echo "$RESPONSE" | jq .
 
-         CHAT_ID=$(echo "$RESPONSE" | jq -r '
-          .result[]
-          | select(.message.chat.type == "private")
-            | .message.chat.id
-          ' | tail -n 1)
+          CHAT_ID=$(echo "$RESPONSE" | jq -r '
+            [.result[]?
+            | select(.message.chat.type == "private")
+            | .message.chat.id]
+            | last // empty
+          ')
 
-          if [ -z "$CHAT_ID" ] || [ "$CHAT_ID" = "null" ]; then
+          if [ -z "$CHAT_ID" ]; then
             echo "尚未找到私人 Chat ID"
-            echo "請先在 Telegram 傳送一則訊息給你的機器人，再重新執行。"
+            echo "請先傳一則訊息給 Telegram 機器人，再重新執行。"
             exit 1
           fi
 
@@ -39,4 +40,3 @@ jobs:
           echo "取得 Chat ID 成功！"
           echo "你的私人 Chat ID：$CHAT_ID"
           echo "================================"
-
