@@ -1,1 +1,38 @@
 
+name: Get Telegram Chat ID
+
+on:
+  workflow_dispatch:
+
+jobs:
+  get-chat-id:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get Chat ID from Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "錯誤：找不到 TELEGRAM_BOT_TOKEN"
+            exit 1
+          fi
+
+          RESPONSE=$(curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")
+
+          CHAT_ID=$(echo "$RESPONSE" | jq -r '
+            .result[]
+            | select(.message.chat.type == "private")
+            | .message.chat.id
+          ' | tail -n 1)
+
+          if [ -z "$CHAT_ID" ] || [ "$CHAT_ID" = "null" ]; then
+            echo "尚未找到私人 Chat ID。請先在 Telegram 機器人聊天室傳送訊息。"
+            exit 1
+          fi
+
+          echo "================================"
+          echo "取得 Chat ID 成功！"
+          echo "你的私人 Chat ID：$CHAT_ID"
+          echo "================================"
+
