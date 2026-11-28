@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get Chat ID from Telegram
+         - name: Get Chat ID from Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
@@ -17,22 +17,40 @@ jobs:
             exit 1
           fi
 
-          echo "正在查詢 Telegram 訊息..."
+          echo "正在向 Telegram 查詢訊息..."
 
-          RESPONSE=$(curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")
+          RESPONSE=$(curl -sS \
+            --get \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")
 
-          echo "$RESPONSE" | jq .
+          CURL_STATUS=$?
+
+          if [ $CURL_STATUS -ne 0 ]; then
+            echo "錯誤：curl 查詢 Telegram 失敗"
+            echo "curl 錯誤代碼：$CURL_STATUS"
+            exit 1
+          fi
+
+          echo "Telegram 回應已取得"
+
+          API_OK=$(echo "$RESPONSE" | jq -r '.ok')
+
+          if [ "$API_OK" != "true" ]; then
+            echo "Telegram API 回傳錯誤"
+            echo "$RESPONSE" | jq -r '.description'
+            exit 1
+          fi
 
           CHAT_ID=$(echo "$RESPONSE" | jq -r '
-            [.result[]?
+            [.result[]
             | select(.message.chat.type == "private")
-            | .message.chat.id]
+            | .message.chat.id] 
             | last // empty
           ')
 
-          if [ -z "$CHAT_ID" ]; then
+          if [ -z "$CHAT_ID" ] || [ "$CHAT_ID" = "null" ]; then
             echo "尚未找到私人 Chat ID"
-            echo "請先傳一則訊息給 Telegram 機器人，再重新執行。"
+            echo "請先在 Telegram 傳送一則訊息給你的機器人，再重新執行。"
             exit 1
           fi
 
