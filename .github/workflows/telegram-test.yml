@@ -8,34 +8,60 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get Telegram Chat ID
+      - name: Check Telegram Bot Token
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
+          echo "開始檢查 Telegram Bot Token..."
+
           if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
-            echo "錯誤：沒有設定 Telegram Bot Token"
+            echo "❌ 錯誤：沒有讀取到 TELEGRAM_BOT_TOKEN"
             exit 1
           fi
 
-          echo "正在查詢 Telegram..."
+          if [[ ! "$TELEGRAM_BOT_TOKEN" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]]; then
+            echo "❌ Token 格式不正確，可能有空格或內容錯誤"
+            exit 1
+          fi
 
-          RESPONSE=$(curl -sS --fail \
+          echo "✅ Token 格式檢查通過"
+
+          echo "正在連接 Telegram API..."
+
+          RESPONSE=$(curl -sS \
+            --connect-timeout 15 \
+            --max-time 30 \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")
 
-          echo "$RESPONSE"
+          API_OK=$(echo "$RESPONSE" | jq -r '.ok')
+
+          if [ "$API_OK" != "true" ]; then
+            echo "❌ Telegram API 回應失敗"
+            echo "錯誤內容："
+            echo "$RESPONSE" | jq -r '.description // "未知錯誤"'
+            exit 1
+          fi
+
+          echo "✅ Telegram API 連線成功"
 
           CHAT_ID=$(echo "$RESPONSE" | jq -r '
-            [.result[] | select(.message.chat.type == "private") | .message.chat.id]
+            [.result[]
+            | select(.message.chat.type == "private")
+            | .message.chat.id]
             | last // empty
           ')
 
           if [ -z "$CHAT_ID" ]; then
-            echo "沒有找到 Chat ID"
-            echo "請先到 Telegram 傳送訊息給你的 Bot"
+            echo "⚠️ 尚未找到私人 Chat ID"
+            echo ""
+            echo "請先到 Telegram："
+            echo "1. 找到你的 Telegram Bot"
+            echo "2. 傳送 /start"
+            echo "3. 再重新執行這個 Workflow"
             exit 1
           fi
 
-          echo "=============================="
-          echo "成功取得 Chat ID"
-          echo "Chat ID: $CHAT_ID"
-          echo "=============================="
+          echo "================================"
+          echo "🎉 成功取得私人 Chat ID"
+          echo "Chat ID：$CHAT_ID"
+          echo "================================"
