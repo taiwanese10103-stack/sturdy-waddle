@@ -15,17 +15,16 @@ jobs:
           echo "開始檢查 Telegram Bot Token..."
 
           if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
-            echo "❌ 錯誤：沒有讀取到 TELEGRAM_BOT_TOKEN"
+            echo "❌ 沒有讀取到 TELEGRAM_BOT_TOKEN"
             exit 1
           fi
 
           if [[ ! "$TELEGRAM_BOT_TOKEN" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]]; then
-            echo "❌ Token 格式不正確，可能有空格或內容錯誤"
+            echo "❌ Token 格式錯誤"
             exit 1
           fi
 
-          echo "✅ Token 格式檢查通過"
-
+          echo "✅ Token 格式正確"
           echo "正在連接 Telegram API..."
 
           RESPONSE=$(curl -sS \
@@ -33,11 +32,12 @@ jobs:
             --max-time 30 \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates")
 
-          API_OK=$(echo "$RESPONSE" | jq -r '.ok')
+          echo "Telegram API 回應已收到"
+
+          API_OK=$(echo "$RESPONSE" | jq -r '.ok // false')
 
           if [ "$API_OK" != "true" ]; then
-            echo "❌ Telegram API 回應失敗"
-            echo "錯誤內容："
+            echo "❌ Telegram API 回傳錯誤"
             echo "$RESPONSE" | jq -r '.description // "未知錯誤"'
             exit 1
           fi
@@ -52,16 +52,16 @@ jobs:
           ')
 
           if [ -z "$CHAT_ID" ]; then
-            echo "⚠️ 尚未找到私人 Chat ID"
+            echo "⚠️ 尚未取得 Chat ID"
             echo ""
-            echo "請先到 Telegram："
-            echo "1. 找到你的 Telegram Bot"
-            echo "2. 傳送 /start"
-            echo "3. 再重新執行這個 Workflow"
+            echo "請先到 Telegram Bot："
+            echo "1. 傳送 /start"
+            echo "2. 再傳送一則訊息，例如：Hello"
+            echo "3. 回到 GitHub 重新執行 Workflow"
             exit 1
           fi
 
           echo "================================"
-          echo "🎉 成功取得私人 Chat ID"
+          echo "🎉 成功取得 Chat ID"
           echo "Chat ID：$CHAT_ID"
           echo "================================"
