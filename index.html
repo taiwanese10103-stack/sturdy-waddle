@@ -8,21 +8,22 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f4f7fb;color:#172337;font-family:Arial,"Microsoft JhengHei",sans-serif}
-header{background:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 10px #ddd}
-h1{font-size:24px;margin:0}
+header{background:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 10px #ddd;gap:15px;flex-wrap:wrap}
+h1{font-size:25px;margin:0}
 main{max-width:1100px;margin:28px auto;padding:0 18px}
-.card{background:white;border-radius:14px;padding:20px;margin-bottom:18px;box-shadow:0 2px 12px #e8edf3}
+.card{background:white;border-radius:14px;padding:22px;margin-bottom:18px;box-shadow:0 2px 12px #e8edf3}
 .notice{background:#fff8df;padding:14px;border-radius:10px;color:#80651d;margin-bottom:20px}
-input,button{padding:11px;border:1px solid #dce3eb;border-radius:8px;font-size:15px}
+input,button{padding:12px;border:1px solid #dce3eb;border-radius:9px;font-size:16px}
+input{width:min(300px,100%)}
 button{background:#3267d6;color:white;border:0;cursor:pointer}
 button:hover{opacity:.85}
-input{width:min(300px,100%)}
 table{width:100%;border-collapse:collapse;margin-top:14px}
 th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #edf0f4}
 th{color:#718096}
 .up{color:#16a085}.down{color:#e25555}
 .small{color:#718096;font-size:13px}
-@media(max-width:600px){header{padding:16px;align-items:flex-start;gap:10px;flex-direction:column}main{margin:16px auto}.card{padding:14px}table{font-size:13px}th,td{padding:9px 4px}}
+.status{margin-top:12px;line-height:1.7}
+@media(max-width:600px){header{align-items:flex-start;flex-direction:column}main{margin:16px auto}.card{padding:16px}table{font-size:13px}th,td{padding:9px 4px}}
 </style>
 </head>
 <body>
@@ -33,14 +34,20 @@ th{color:#718096}
   </div>
   <button onclick="loadStocks()">重新更新行情</button>
 </header>
+
 <main>
-  <div class="notice">📌 目前使用臺灣證券交易所免費公開資料，提供每日行情，並非盤中即時報價。</div>
+  <div class="notice">
+    📌 使用臺灣證券交易所公開資料，提供每日收盤行情，並非盤中即時報價。
+  </div>
+
   <section class="card">
     <h2>🔎 查詢股票</h2>
     <input id="search" placeholder="輸入股票代號或名稱，例如 2330">
     <button onclick="searchStock()">搜尋</button>
-    <p id="message" class="small">正在準備行情資料……</p>
+    <p id="message" class="status small">正在準備行情資料……</p>
+    <div id="results"></div>
   </section>
+
   <section class="card">
     <h2>⭐ 我的自選股</h2>
     <p class="small">輸入股票代號加入觀察清單</p>
@@ -48,70 +55,160 @@ th{color:#718096}
     <button onclick="addStock()">＋加入自選</button>
     <div style="overflow-x:auto">
       <table>
-        <thead><tr><th>代號</th><th>股票名稱</th><th>收盤價</th><th>漲跌</th><th>漲跌幅</th><th>操作</th></tr></thead>
+        <thead>
+          <tr><th>代號</th><th>股票名稱</th><th>收盤價</th><th>漲跌</th><th>漲跌幅</th><th>操作</th></tr>
+        </thead>
         <tbody id="stockRows"></tbody>
       </table>
     </div>
   </section>
+
   <section class="card">
     <h2>📊 行情資料狀態</h2>
     <p id="status">尚未載入資料</p>
-    <p class="small">資料來源：臺灣證券交易所公開資訊</p>
+    <p class="small">資料來源：臺灣證券交易所 OpenAPI</p>
+    <p class="small">資料為最近公布的交易日收盤資料，假日不會更新。</p>
   </section>
 </main>
+
 <script>
 const API="https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL";
+
 let stocks=[];
-let watch=JSON.parse(localStorage.getItem("stockWatch")||'["2330","2317","2454"]');
-function save(){localStorage.setItem("stockWatch",JSON.stringify(watch))}
-function price(v){let n=Number(v);return Number.isFinite(n)?n.toFixed(2):"--"}
+let watch=[];
+
+try {
+  watch=JSON.parse(localStorage.getItem("stockWatch") || '["2330","2317","2454","2886","5880"]');
+  if(!Array.isArray(watch)) watch=[];
+} catch(e) {
+  watch=["2330","2317","2454","2886","5880"];
+}
+
+function save(){
+  localStorage.setItem("stockWatch",JSON.stringify(watch));
+}
+
+function number(value){
+  if(value===null || value===undefined) return NaN;
+  const cleaned=String(value).replace(/,/g,"").replace(/[＋]/g,"+").trim();
+  if(cleaned==="" || cleaned==="-" || cleaned==="--" || cleaned==="---") return NaN;
+  return Number(cleaned);
+}
+
+function money(value){
+  const n=number(value);
+  return Number.isFinite(n)?n.toLocaleString("zh-TW",{maximumFractionDigits:2}):"—";
+}
+
 function render(){
- const body=document.getElementById("stockRows");
- body.innerHTML="";
- watch.forEach(code=>{
-  const s=stocks.find(x=>x.Code===code);
-  const tr=document.createElement("tr");
-  if(!s){tr.innerHTML=`<td>${code}</td><td colspan="4">尚無資料，請稍後更新</td><td><button onclick="removeStock('${code}')">刪除</button></td>`}
-  else{
-   const change=Number(s.Change);
-   const cls=change>0?"up":change<0?"down":"";
-   tr.innerHTML=`<td>${s.Code}</td><td>${s.Name}</td><td>${price(s.ClosingPrice)}</td><td class="${cls}">${change>0?"+":""}${price(change)}</td><td class="${cls}">${s.ChangePercent||"--"}</td><td><button onclick="removeStock('${code}')">刪除</button></td>`;
-  }
-  body.appendChild(tr);
- });
+  const body=document.getElementById("stockRows");
+  body.innerHTML="";
+
+  watch.forEach(code=>{
+    const s=stocks.find(x=>String(x.Code).trim()===code);
+    const tr=document.createElement("tr");
+
+    if(!s){
+      tr.innerHTML=`<td>${code}</td><td colspan="4">尚無資料，請稍後更新</td>
+      <td><button onclick="removeStock('${code}')">刪除</button></td>`;
+    }else{
+      const close=number(s.ClosingPrice);
+      const change=number(s.Change);
+      const previous=close-change;
+      const percent=Number.isFinite(change)&&previous>0?(change/previous*100):NaN;
+      const cls=change>0?"up":change<0?"down":"";
+      tr.innerHTML=`
+        <td>${s.Code}</td>
+        <td>${s.Name}</td>
+        <td>${money(s.ClosingPrice)}</td>
+        <td class="${cls}">${Number.isFinite(change)?(change>0?"+":"")+money(change):"—"}</td>
+        <td class="${cls}">${Number.isFinite(percent)?(percent>0?"+":"")+percent.toFixed(2)+"%":"—"}</td>
+        <td><button onclick="removeStock('${code}')">刪除</button></td>`;
+    }
+    body.appendChild(tr);
+  });
 }
-function removeStock(code){watch=watch.filter(x=>x!==code);save();render()}
+
+function removeStock(code){
+  watch=watch.filter(x=>x!==code);
+  save();
+  render();
+}
+
 function addStock(){
- const code=document.getElementById("symbol").value.trim();
- if(!/^\d{4,6}$/.test(code)){alert("請輸入正確股票代號");return}
- if(!watch.includes(code))watch.push(code);
- save();render();document.getElementById("symbol").value="";
+  const code=document.getElementById("symbol").value.trim();
+  if(!/^[0-9A-Za-z]{4,6}$/.test(code)){
+    alert("請輸入正確股票代號");
+    return;
+  }
+  if(!watch.includes(code)) watch.push(code);
+  save();
+  document.getElementById("symbol").value="";
+  render();
 }
+
 function searchStock(){
- const q=document.getElementById("search").value.trim().toLowerCase();
- const found=stocks.filter(s=>s.Code.toLowerCase().includes(q)||s.Name.toLowerCase().includes(q)).slice(0,20);
- document.getElementById("message").innerHTML=found.length?
- found.map(s=>`${s.Code} ${s.Name}｜收盤 ${price(s.ClosingPrice)} <button onclick="quickAdd('${s.Code}')">加入</button>`).join("<br><br>"):
- "找不到符合的股票，請確認代號或名稱。";
+  const q=document.getElementById("search").value.trim().toLowerCase();
+  const area=document.getElementById("results");
+
+  if(!q){area.innerHTML="請輸入股票代號或名稱";return;}
+
+  const found=stocks.filter(s=>
+    String(s.Code).toLowerCase().includes(q) ||
+    String(s.Name).toLowerCase().includes(q)
+  ).slice(0,20);
+
+  if(!found.length){
+    area.innerHTML="找不到符合的股票，請確認代號或名稱。";
+    return;
+  }
+
+  area.innerHTML=found.map(s=>`
+    <p>${s.Code} ${s.Name}｜收盤 ${money(s.ClosingPrice)}
+    <button onclick="quickAdd('${s.Code}')">加入自選</button></p>
+  `).join("");
 }
-function quickAdd(code){if(!watch.includes(code))watch.push(code);save();render()}
+
+function quickAdd(code){
+  if(!watch.includes(code)) watch.push(code);
+  save();
+  render();
+}
+
 async function loadStocks(){
- const status=document.getElementById("status");
- status.textContent="正在連線取得免費行情資料……";
- try{
-  const response=await fetch(API);
-  if(!response.ok)throw new Error("資料來源暫時無法連線");
-  const data=await response.json();
-  if(!Array.isArray(data)||!data.length)throw new Error("目前沒有取得行情資料");
-  stocks=data;
-  render();
-  status.textContent="✅ 免費行情載入成功，共取得 "+stocks.length+" 檔股票。更新時間："+new Date().toLocaleString("zh-TW");
-  document.getElementById("message").textContent="行情資料已載入，可以搜尋股票或加入自選股。";
- }catch(error){
-  status.textContent="⚠️ 載入失敗："+error.message+"。可能是資料來源限制瀏覽器連線，稍後可再測試。";
-  render();
- }
+  const status=document.getElementById("status");
+  const message=document.getElementById("message");
+
+  status.textContent="正在連線取得免費行情資料……";
+  message.textContent="資料載入中……";
+
+  try{
+    const response=await fetch(API,{cache:"no-store"});
+    if(!response.ok) throw new Error("資料來源回應錯誤："+response.status);
+
+    const data=await response.json();
+
+    if(!Array.isArray(data)){
+      throw new Error("資料格式不是預期的股票清單");
+    }
+
+    stocks=data.filter(s=>s && s.Code && s.Name);
+    if(!stocks.length) throw new Error("目前沒有取得有效股票資料");
+
+    render();
+
+    const date=stocks[0].Date || "";
+    status.textContent="✅ 行情載入成功，共取得 "+stocks.length+" 檔股票。資料日期："+date;
+    message.textContent="行情資料已載入，可以搜尋股票或加入自選股。";
+
+  }catch(error){
+    status.textContent="⚠️ 載入失敗："+error.message+
+      "。可能是資料來源暫時無法連線，請稍後再試。";
+    message.textContent="目前無法取得行情，原有自選股仍會保留。";
+    render();
+  }
 }
+
 render();
 loadStocks();
 </script>
